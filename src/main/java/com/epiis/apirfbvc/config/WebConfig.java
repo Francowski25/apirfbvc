@@ -10,13 +10,13 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-            .allowedOrigins(
-                "http://localhost",
-                "http://localhost:4200",
-                "https://appcwbvc-franco-bvc.vercel.app",
-                "https://appcwbvc.taypehuamanifranco.workers.dev",
-                "https://francotaype.me"
-            )
+        	.allowedOrigins(
+        	    "http://localhost",
+        	    "http://localhost:4200",
+        	    "https://appcwbvc.taypehuamanifranco.workers.dev",
+        	    "https://francotaype.me",
+        	    "https://wos.francotaype.me"
+        	)
             .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             .allowedHeaders("*")
             .allowCredentials(true);
