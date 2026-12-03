@@ -52,7 +52,7 @@ public class CategoryController {
         } catch (Exception e) {
             ResponseCategoryInsert response = new ResponseCategoryInsert();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
@@ -72,7 +72,7 @@ public class CategoryController {
         } catch (Exception e) {
             ResponseCategoryDisable response = new ResponseCategoryDisable();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
@@ -98,7 +98,7 @@ public class CategoryController {
         } catch (Exception e) {
             ResponseCategoryDetail response = new ResponseCategoryDetail();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }

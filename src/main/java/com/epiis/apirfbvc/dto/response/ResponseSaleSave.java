@@ -8,4 +8,6 @@ import lombok.Setter;
 @Getter
 @Setter
 public class ResponseSaleSave extends ResponseGeneric {
+    private String idSale;
+    private String saleNumber;
 }

@@ -2,6 +2,8 @@ package com.epiis.apirfbvc.business;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -285,18 +287,23 @@ public class BusinessMovement {
     }
 
     private String generateLotCode() {
-        LocalDate hoy = LocalDate.now();
+        repositoryLot.lockLotNumber();
+        LocalDate hoy = BusinessUtils.todayLima();
         String prefix = "LOT-" + hoy.format(BusinessUtils.LOT_DATE_FORMATTER);
         long totalHoy = repositoryLot.findAll().stream()
                 .filter(l -> l.getCreatedAt() != null)
-                .filter(l -> BusinessUtils.toLocalDate(l.getCreatedAt()).isEqual(hoy))
+                .filter(l -> BusinessUtils.toLimaLocalDate(l.getCreatedAt()).isEqual(hoy))
                 .count();
 
-        String correlativo = String.format("%03d", totalHoy + 1);
-
-        return prefix + correlativo;
+        long index = totalHoy + 1;
+        String code;
+        do {
+            code = prefix + String.format("%03d", index++);
+        } while (repositoryLot.existsByCode(code));
+        return code;
     }
 
+    @Transactional
     public ResponseMovementCreate create(RequestMovementCreate request) {
         ResponseMovementCreate response = new ResponseMovementCreate();
 
@@ -318,8 +325,25 @@ public class BusinessMovement {
             boolean esSalida = BusinessUtils.TYPE_SALIDA.equals(request.getType())
                     || BusinessUtils.TYPE_AJUSTE_NEGATIVO.equals(request.getType());
 
+            if (request.getDetails() == null || request.getDetails().isEmpty()
+                    || request.getDetails().stream().anyMatch(item -> item == null
+                            || BusinessUtils.isBlank(item.getIdProduct()))) {
+                response.listMessage.add("Debe indicar los productos del movimiento.");
+                return response;
+            }
+
+            var user = repositoryUser.findById(request.getIdUser())
+                    .filter(account -> "activo".equalsIgnoreCase(account.getStatus()));
+            if (user.isEmpty()) {
+                response.listMessage.add("El usuario del movimiento no está activo.");
+                return response;
+            }
+
+            repositoryProduct.lockByIds(request.getDetails().stream()
+                    .map(RequestMovementDetailItem::getIdProduct).distinct().toList());
+            Map<String, Long> quantitiesByLot = new HashMap<>();
             for (RequestMovementDetailItem item : request.getDetails()) {
-                String error = validateMovementItem(item, esEntrada, esSalida);
+                String error = validateMovementItem(item, esEntrada, esSalida, quantitiesByLot);
                 if (error != null) {
                     response.error();
                     response.listMessage.add(error);
@@ -332,17 +356,20 @@ public class BusinessMovement {
             entityMovement.setType(request.getType());
             entityMovement.setObservation(request.getObservation());
             entityMovement.setMovementDate(new Date());
-            entityMovement.setUser(repositoryUser.findById(request.getIdUser()).orElse(null));
+            entityMovement.setUser(user.get());
 
             repositoryMovement.save(entityMovement);
 
             for (RequestMovementDetailItem item : request.getDetails()) {
                 String processError = processMovementItem(item, entityMovement, esEntrada);
                 if (processError != null) {
-                    response.exception();
-                    response.listMessage.add(processError);
-                    return response;
+                    throw new IllegalStateException(processError);
                 }
+            }
+
+            for (String idProduct : request.getDetails().stream()
+                    .map(RequestMovementDetailItem::getIdProduct).distinct().toList()) {
+                updateInventoryStock(idProduct, entityMovement.getMovementDate());
             }
 
             response.setIdMovement(entityMovement.getIdMovement());
@@ -350,13 +377,14 @@ public class BusinessMovement {
             response.listMessage.add("Movimiento registrado correctamente.");
 
         } catch (RuntimeException e) {
-            handleException(response, "registrar el movimiento", e);
+            throw new IllegalStateException("No se pudo guardar el movimiento.", e);
         }
 
         return response;
     }
 
-    private String validateMovementItem(RequestMovementDetailItem item, boolean esEntrada, boolean esSalida) {
+    private String validateMovementItem(RequestMovementDetailItem item, boolean esEntrada, boolean esSalida,
+            Map<String, Long> quantitiesByLot) {
         Optional<EntityProduct> optProduct = repositoryProduct.findById(item.getIdProduct());
         if (optProduct.isEmpty()) {
             return "El producto " + item.getIdProduct() + " no existe.";
@@ -373,14 +401,14 @@ public class BusinessMovement {
         }
 
         if (esSalida) {
-            return validateSalidaItem(item, product);
+            return validateSalidaItem(item, product, quantitiesByLot);
         }
 
         return null;
     }
 
     private String validateEntradaItem(RequestMovementDetailItem item, EntityProduct product) {
-        if (item.getUnitCost() == null || item.getUnitCost() <= 0) {
+        if (item.getUnitCost() == null || !Double.isFinite(item.getUnitCost()) || item.getUnitCost() <= 0) {
             return "El costo unitario es obligatorio para el producto " + product.getName() + ".";
         }
 
@@ -393,25 +421,45 @@ public class BusinessMovement {
                     + " se requiere fecha de vencimiento y proveedor.";
         }
 
-        return null;
+        if (!lotMissing) {
+            var lot = repositoryLot.lockById(item.getIdLot());
+            return lot.isPresent() && belongsToProduct(lot.get(), product)
+                    ? null : "El lote no corresponde al producto indicado.";
+        }
+        try {
+            LocalDate.parse(item.getExpirationDate());
+        } catch (DateTimeParseException e) {
+            return "La fecha de vencimiento del lote no tiene un formato válido.";
+        }
+        return repositorySupplier.findById(item.getIdSupplier()).isPresent()
+                ? null : "El proveedor del lote no existe.";
     }
 
-    private String validateSalidaItem(RequestMovementDetailItem item, EntityProduct product) {
+    private String validateSalidaItem(RequestMovementDetailItem item, EntityProduct product,
+            Map<String, Long> quantitiesByLot) {
         if (BusinessUtils.isBlank(item.getIdLot())) {
             return "Debe seleccionar un lote para descontar stock de " + product.getName() + ".";
         }
 
-        Optional<EntityLot> optLot = repositoryLot.findById(item.getIdLot());
+        Optional<EntityLot> optLot = repositoryLot.lockById(item.getIdLot());
         if (optLot.isEmpty()) {
             return "El lote seleccionado para " + product.getName() + " no existe.";
         }
 
-        if (optLot.get().getCurrentStock() < item.getQuantity()) {
+        if (!belongsToProduct(optLot.get(), product)) {
+            return "El lote no corresponde al producto indicado.";
+        }
+        long requested = quantitiesByLot.merge(item.getIdLot(), item.getQuantity().longValue(), Long::sum);
+        if (optLot.get().getCurrentStock() < requested) {
             return "Stock insuficiente en el lote " + optLot.get().getCode()
                     + " para " + product.getName() + ". Disponible: " + optLot.get().getCurrentStock();
         }
 
         return null;
+    }
+
+    private boolean belongsToProduct(EntityLot lot, EntityProduct product) {
+        return lot.getProduct() != null && product.getIdProduct().equals(lot.getProduct().getIdProduct());
     }
 
     private String processMovementItem(RequestMovementDetailItem item, EntityInventoryMovement entityMovement,
@@ -430,7 +478,6 @@ public class BusinessMovement {
         }
 
         saveMovementDetail(item, entityMovement, product, lot, esEntrada);
-        updateInventoryStock(item, esEntrada, entityMovement.getMovementDate());
 
         return null;
     }
@@ -454,7 +501,7 @@ public class BusinessMovement {
         EntityLot lot = repositoryLot.findById(item.getIdLot()).orElseThrow();
 
         int nuevoStockLote = esEntrada
-                ? lot.getCurrentStock() + item.getQuantity()
+                ? Math.addExact(lot.getCurrentStock(), item.getQuantity())
                 : lot.getCurrentStock() - item.getQuantity();
 
         lot.setCurrentStock(nuevoStockLote);
@@ -478,20 +525,16 @@ public class BusinessMovement {
         repositoryMovementDetail.save(detail);
     }
 
-    private void updateInventoryStock(RequestMovementDetailItem item, boolean esEntrada, Date movementDate) {
-        EntityInventory inventory = repositoryInventory.findById(item.getIdProduct())
+    private void updateInventoryStock(String idProduct, Date movementDate) {
+        EntityInventory inventory = repositoryInventory.findById(idProduct)
                 .orElseGet(() -> {
                     EntityInventory nuevo = new EntityInventory();
-                    nuevo.setIdProduct(item.getIdProduct());
+                    nuevo.setIdProduct(idProduct);
                     nuevo.setStock(0);
                     return nuevo;
                 });
 
-        int nuevoStockTotal = esEntrada
-                ? inventory.getStock() + item.getQuantity()
-                : inventory.getStock() - item.getQuantity();
-
-        inventory.setStock(nuevoStockTotal);
+        inventory.setStock(Math.toIntExact(repositoryLot.sumStockByProduct(idProduct)));
         inventory.setLastUpdated(movementDate);
 
         repositoryInventory.save(inventory);

@@ -20,6 +20,10 @@ import com.epiis.apirfbvc.dto.request.RequestSaleSave;
 import com.epiis.apirfbvc.dto.response.ResponseMovementCreate;
 import com.epiis.apirfbvc.dto.response.ResponseSaleSave;
 import com.epiis.apirfbvc.entity.EntitySale;
+import com.epiis.apirfbvc.entity.EntityProduct;
+import com.epiis.apirfbvc.entity.EntityLot;
+import com.epiis.apirfbvc.repository.RepositoryProduct;
+import com.epiis.apirfbvc.repository.RepositoryLot;
 import com.epiis.apirfbvc.entity.EntityUser;
 import com.epiis.apirfbvc.repository.RepositoryCustomer;
 import com.epiis.apirfbvc.repository.RepositorySale;
@@ -34,6 +38,8 @@ class BusinessSaleTest {
     @Mock RepositoryCustomer repositoryCustomer;
     @Mock RepositoryUser repositoryUser;
     @Mock BusinessMovement businessMovement;
+    @Mock RepositoryProduct repositoryProduct;
+    @Mock RepositoryLot repositoryLot;
     @InjectMocks BusinessSale businessSale;
 
     private RequestSaleSave.SaleItem item(String idProduct, String idLot, int qty, double price) {
@@ -55,6 +61,34 @@ class BusinessSaleTest {
 
     private List<RequestSaleSave.SaleItem> dosProductos() {
         return List.of(item("p1", "l1", 3, 2.50), item("p2", "l2", 2, 4.00));
+    }
+
+    private void validCatalog() {
+        for (var line : dosProductos()) {
+            EntityProduct product = new EntityProduct();
+            product.setIdProduct(line.getIdProduct());
+            product.setPriceSale(BigDecimal.valueOf(line.getUnitPrice()));
+            product.setStatus("activo");
+            EntityLot lot = new EntityLot();
+            lot.setProduct(product);
+            lot.setExpirationDate(BusinessUtils.todayLima().plusDays(1));
+            when(repositoryProduct.findById(line.getIdProduct())).thenReturn(Optional.of(product));
+            when(repositoryLot.lockById(line.getIdLot())).thenReturn(Optional.of(lot));
+        }
+    }
+
+    @Test
+    void rechazaPrecioDistintoAlCatalogo() {
+        when(repositoryUser.findById("u1")).thenReturn(Optional.of(new EntityUser()));
+        EntityProduct product = new EntityProduct();
+        product.setStatus("activo");
+        product.setPriceSale(BigDecimal.TEN);
+        when(repositoryProduct.findById("p1")).thenReturn(Optional.of(product));
+
+        var result = businessSale.save(request(dosProductos()));
+
+        assertEquals("conflict", result.getType());
+        verifyNoInteractions(businessMovement);
     }
 
     @Test
@@ -82,6 +116,7 @@ class BusinessSaleTest {
     void calculaTotales() {
         // 1. PREPARAR
         when(repositoryUser.findById("u1")).thenReturn(Optional.of(new EntityUser()));
+        validCatalog();
         ResponseMovementCreate ok = new ResponseMovementCreate();
         ok.success();
         when(businessMovement.create(any())).thenReturn(ok);
@@ -104,6 +139,7 @@ class BusinessSaleTest {
     @DisplayName("PU-09: si el movimiento de salida falla, no se guarda la venta")
     void noGuardaVentaSiMovimientoFalla() {
         when(repositoryUser.findById("u1")).thenReturn(Optional.of(new EntityUser()));
+        validCatalog();
         ResponseMovementCreate fail = new ResponseMovementCreate();
         fail.error();
         when(businessMovement.create(any())).thenReturn(fail);

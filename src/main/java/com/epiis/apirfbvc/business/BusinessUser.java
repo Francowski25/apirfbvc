@@ -78,6 +78,12 @@ public class BusinessUser {
 
 	public ResponseUserInsert insert(RequestUserInsert request) {
 		ResponseUserInsert response = new ResponseUserInsert();
+		String role = java.util.Objects.toString(request.getRole(), "").trim().toLowerCase(java.util.Locale.ROOT);
+		if (!java.util.Set.of("administrador", "vendedor", "quimico").contains(role)) {
+			response.listMessage.add("Seleccione un rol válido.");
+			return response;
+		}
+		request.setRole(role);
 
 		if (request.getDni() != null && repositoryUser.existsByDni(request.getDni())) {
 			response.error();
@@ -149,6 +155,10 @@ public class BusinessUser {
 
 	public ResponseUserInsert updateUserStatus(String id, String newStatus) {
 		ResponseUserInsert response = new ResponseUserInsert();
+		if (!"activo".equalsIgnoreCase(newStatus) && !"inactivo".equalsIgnoreCase(newStatus)) {
+			response.listMessage.add("El estado debe ser activo o inactivo.");
+			return response;
+		}
 		try {
 			String safeId = id != null ? id : EMPTY;
 			String safeStatus = newStatus != null ? newStatus.toLowerCase() : STATUS_ACTIVO;
@@ -224,6 +234,13 @@ public class BusinessUser {
 		return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
 	}
 
+	public boolean isCurrentUser(String email, String idUser) {
+		return repositoryUser.findByEmail(email)
+				.filter(user -> "activo".equalsIgnoreCase(user.getStatus()))
+				.map(user -> user.getIdUser().equals(idUser))
+				.orElse(false);
+	}
+
 	public ResponseUserGetAll updateProfile(RequestUserUpdateProfile request) {
 		ResponseUserGetAll response = new ResponseUserGetAll();
 		try {
@@ -274,6 +291,16 @@ public class BusinessUser {
 
 			EntityUser entityUser = optionalUser.get();
 
+			if (!passwordEncoder.matches(request.getCurrentPassword(), entityUser.getPassword())) {
+				response.error();
+				response.listMessage.add("La contraseña actual es incorrecta.");
+				return response;
+			}
+			if (request.getPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+				response.error();
+				response.listMessage.add("La contraseña nueva supera la longitud permitida.");
+				return response;
+			}
 			entityUser.setPassword(passwordEncoder.encode(request.getPassword()));
 			entityUser.setUpdatedAt(new java.sql.Date(new Date().getTime()));
 

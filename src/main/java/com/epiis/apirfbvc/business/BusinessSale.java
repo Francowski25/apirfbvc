@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.epiis.apirfbvc.dto.request.RequestMovementCreate;
 import com.epiis.apirfbvc.dto.request.RequestMovementDetailItem;
@@ -55,14 +56,16 @@ public class BusinessSale {
     private final RepositoryCustomer repositoryCustomer;
     private final RepositoryUser repositoryUser;
     private final BusinessMovement businessMovement;
+    private final com.epiis.apirfbvc.repository.RepositoryProduct repositoryProduct;
+    private final com.epiis.apirfbvc.repository.RepositoryLot repositoryLot;
 
-    public ResponseSaleGetAll getAll() {
+    public ResponseSaleGetAll getAll(String idUser) {
         ResponseSaleGetAll response = new ResponseSaleGetAll();
 
-        List<EntitySale> ventas = repositorySale.findAll()
-                .stream()
-                .sorted(Comparator.comparing(EntitySale::getSaleDate).reversed())
-                .toList();
+        List<EntitySale> ventas = idUser == null
+                ? repositorySale.findAll(org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Direction.DESC, "saleDate"))
+                : repositorySale.findAllByUser_IdUserOrderBySaleDateDesc(idUser);
 
         for (EntitySale s : ventas) {
             List<EntitySaleDetail> detalles = repositorySaleDetail.findBySale_IdSale(s.getIdSale());
@@ -115,6 +118,7 @@ public class BusinessSale {
         return sale.getCustomer() != null ? sale.getCustomer().getName() : BusinessUtils.DEFAULT_VALUE;
     }
 
+    @Transactional
     public ResponseSaleSave save(RequestSaleSave request) {
         ResponseSaleSave response = new ResponseSaleSave();
 
@@ -131,8 +135,33 @@ public class BusinessSale {
                 return response;
             }
 
+            repositoryProduct.lockByIds(request.getItems().stream()
+                    .map(RequestSaleSave.SaleItem::getIdProduct).distinct().toList());
+            for (RequestSaleSave.SaleItem item : request.getItems()) {
+                var product = repositoryProduct.findById(item.getIdProduct());
+                if (product.isEmpty() || !"activo".equalsIgnoreCase(product.get().getStatus())
+                        || product.get().getPriceSale() == null
+                        || product.get().getPriceSale().compareTo(BigDecimal.valueOf(item.getUnitPrice())) != 0) {
+                    response.conflict("Un producto no está disponible o su precio cambió. Actualice la venta.");
+                    return response;
+                }
+                var lot = repositoryLot.lockById(item.getIdLot());
+                if (lot.isEmpty() || lot.get().getProduct() == null
+                        || !item.getIdProduct().equals(lot.get().getProduct().getIdProduct())
+                        || lot.get().getExpirationDate() == null
+                        || lot.get().getExpirationDate().isBefore(BusinessUtils.todayLima())) {
+                    response.conflict("El lote seleccionado está vencido o no corresponde al producto.");
+                    return response;
+                }
+                item.setUnitPrice(product.get().getPriceSale().doubleValue());
+            }
+
             BigDecimal subtotal = calculateSubtotal(request.getItems());
             BigDecimal discount = BigDecimal.valueOf(request.getDiscount() != null ? request.getDiscount() : 0);
+            if (discount.signum() < 0 || discount.compareTo(subtotal) > 0) {
+                response.listMessage.add("El descuento debe estar entre cero y el subtotal.");
+                return response;
+            }
             BigDecimal[] totals = calculateTotals(subtotal, discount);
 
             String saleNumber = generateSaleNumber();
@@ -144,14 +173,15 @@ public class BusinessSale {
                 return response;
             }
 
-            persistSale(request, saleNumber, subtotal, discount, totals[0], totals[1], customerRef);
+            EntitySale sale = persistSale(request, saleNumber, subtotal, discount, totals[0], totals[1], customerRef);
+            response.setIdSale(sale.getIdSale());
+            response.setSaleNumber(sale.getSaleNumber());
 
             response.success();
             response.listMessage.add(BusinessUtils.MSG_VENTA_REGISTRADA + saleNumber);
 
         } catch (RuntimeException e) {
-            response.exception();
-            response.listMessage.add(BusinessUtils.MSG_ERROR_REGISTRAR_VENTA + e.getMessage());
+            throw new IllegalStateException("No se pudo guardar la venta.", e);
         }
 
         return response;
@@ -166,9 +196,19 @@ public class BusinessSale {
             return response;
         }
 
-        if (repositoryUser.findById(request.getIdUser()).isEmpty()) {
+        if (request.getIdUser() == null || repositoryUser.findById(request.getIdUser()).isEmpty()) {
             response.error();
             response.listMessage.add("Usuario no encontrado.");
+            return response;
+        }
+
+        if (!java.util.Set.of("Efectivo", "Tarjeta", "Yape", "Plin")
+                .contains(java.util.Objects.toString(request.getPaymentMethod(), ""))
+                || (request.getDiscount() != null && !Double.isFinite(request.getDiscount()))
+                || request.getItems().stream().anyMatch(item -> item == null || item.getQuantity() <= 0
+                        || !Double.isFinite(item.getUnitPrice()) || item.getUnitPrice() <= 0
+                        || BusinessUtils.isBlank(item.getIdProduct()) || BusinessUtils.isBlank(item.getIdLot()))) {
+            response.listMessage.add("Revise el medio de pago, los productos, las cantidades y los importes.");
             return response;
         }
 
@@ -216,11 +256,12 @@ public class BusinessSale {
         return businessMovement.create(movementRequest);
     }
 
-    private void persistSale(RequestSaleSave request, String saleNumber, BigDecimal subtotal,
+    private EntitySale persistSale(RequestSaleSave request, String saleNumber, BigDecimal subtotal,
             BigDecimal discount, BigDecimal igv, BigDecimal total, EntityCustomer customerRef) {
         EntitySale sale = buildSaleEntity(request, saleNumber, subtotal, discount, igv, total, customerRef);
         repositorySale.save(sale);
         saveSaleDetails(sale, request.getItems());
+        return sale;
     }
 
     private EntitySale buildSaleEntity(RequestSaleSave request, String saleNumber, BigDecimal subtotal,
@@ -270,13 +311,13 @@ public class BusinessSale {
     }
 
     private String generateSaleNumber() {
+        repositorySale.lockSaleNumber();
         long count = repositorySale.count() + 1;
 
         while (true) {
             String candidate = String.format("V%06d", count);
 
-            boolean exists = repositorySale.findAll().stream()
-                    .anyMatch(s -> s.getSaleNumber().equals(candidate));
+            boolean exists = repositorySale.existsBySaleNumber(candidate);
 
             if (!exists) {
                 return candidate;

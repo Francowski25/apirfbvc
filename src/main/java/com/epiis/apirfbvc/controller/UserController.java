@@ -1,5 +1,7 @@
 package com.epiis.apirfbvc.controller;
 
+import java.security.Principal;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -52,7 +54,7 @@ public class UserController {
 		} catch (Exception e) {
 			ResponseUserInsert response = new ResponseUserInsert();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -69,14 +71,17 @@ public class UserController {
 		} catch (Exception e) {
 			ResponseUserInsert response = new ResponseUserInsert();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
 
 	@GetMapping(path = "dashboard/kpi/{idUser}")
 	public ResponseEntity<ResponseUserDashboardKpi> getDashboardKpi(
-			@PathVariable String idUser) {
+			@PathVariable String idUser, Principal principal) {
+		if (!businessUser.isCurrentUser(principal.getName(), idUser)) {
+			return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+		}
 
 		return ResponseEntity.ok(
 				businessUser.getDashboardKpi(idUser));
@@ -84,7 +89,7 @@ public class UserController {
 
 	@PutMapping(path = "updateProfile", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<ResponseUserGetAll> actionUpdateProfile(
-			@Valid @ModelAttribute RequestUserUpdateProfile request, BindingResult bindingResult) {
+			@Valid @ModelAttribute RequestUserUpdateProfile request, BindingResult bindingResult, Principal principal) {
 		try {
 			ResponseUserGetAll response;
 
@@ -95,20 +100,22 @@ public class UserController {
 				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
 			}
 
+			if (!businessUser.isCurrentUser(principal.getName(), request.getIdUser())) {
+				return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+			}
 			response = businessUser.updateProfile(request);
-
-			return ResponseEntity.ok(response);
+			return ResponseEntity.status(response.httpStatus(HttpStatus.OK)).body(response);
 		} catch (Exception e) {
 			ResponseUserGetAll response = new ResponseUserGetAll();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
 
 	@PutMapping(path = "updatePassword", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<ResponseUserGetAll> actionUpdatePassword(
-			@Valid @ModelAttribute RequestUserUpdatePassword request, BindingResult bindingResult) {
+			@Valid @ModelAttribute RequestUserUpdatePassword request, BindingResult bindingResult, Principal principal) {
 		try {
 			ResponseUserGetAll response;
 
@@ -119,13 +126,15 @@ public class UserController {
 				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
 			}
 
+			if (!businessUser.isCurrentUser(principal.getName(), request.getIdUser())) {
+				return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+			}
 			response = businessUser.updatePassword(request);
-
-			return ResponseEntity.ok(response);
+			return ResponseEntity.status(response.httpStatus(HttpStatus.OK)).body(response);
 		} catch (Exception e) {
 			ResponseUserGetAll response = new ResponseUserGetAll();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}

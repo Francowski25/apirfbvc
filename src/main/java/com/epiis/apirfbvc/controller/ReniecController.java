@@ -33,6 +33,9 @@ public class ReniecController {
 
     @GetMapping("/{dni}")
     public ResponseEntity<String> consultarDni(@PathVariable String dni) {
+        if (!dni.matches("[0-9]{8}")) {
+            return ResponseEntity.badRequest().body("El DNI debe contener ocho dígitos.");
+        }
         try {
             String response = restClient.get()
                     .uri("/v1/reniec/dni?numero={dni}", dni)
@@ -41,13 +44,13 @@ public class ReniecController {
                     .body(String.class);
             return ResponseEntity.ok(response);
         } catch (RestClientResponseException e) {
-            LOGGER.error("Error en consulta RENIEC para DNI {}: {} - {}", dni, e.getStatusCode(), e.getMessage());
+            LOGGER.warn("El proveedor de DNI devolvió el estado {}", e.getStatusCode());
             if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body("DNI no encontrado");
             }
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body("Error en servicio externo");
         } catch (RuntimeException e) {
-            LOGGER.error("Error inesperado en consulta RENIEC para DNI {}: {}", dni, e.getMessage());
+            LOGGER.warn("Falló la integración de DNI ({})", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error interno del servidor");
         }
     }

@@ -187,10 +187,12 @@ public class BusinessUtils {
     }
 
     public static String buildErrorMessage(String operation, RuntimeException e) {
-        return ERROR_PREFIX + operation + ": " + e.getMessage();
+        System.getLogger(BusinessUtils.class.getName()).log(System.Logger.Level.WARNING,
+                "No se pudo {0} ({1})", operation, e.getClass().getSimpleName());
+        return ERROR_PREFIX + operation + ".";
     }
 
     public static String buildReportErrorMessage(RuntimeException e) {
-        return MSG_ERROR_GENERAR_REPORTE + e.getMessage();
+        return buildErrorMessage("generar el reporte", e);
     }
 }

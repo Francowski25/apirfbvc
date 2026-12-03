@@ -97,7 +97,7 @@ class BusinessLotTest {
         EntitySupplier supNew = supplier("s2", "Proveedor 2");
         EntityLot existing = lot("l1", "LOT-OLD", hoy.minusDays(5), 25, p1, supOld);
 
-        when(repositoryLot.findById("l1")).thenReturn(Optional.of(existing));
+        when(repositoryLot.lockById("l1")).thenReturn(Optional.of(existing));
         when(repositoryLot.existsByCodeAndIdLotNot("LOT-NEW", "l1")).thenReturn(false);
         when(repositorySupplier.findById("s2")).thenReturn(Optional.of(supNew));
         when(repositoryLot.save(any(EntityLot.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -128,7 +128,7 @@ class BusinessLotTest {
         EntityProduct p1 = product("p1", "Amoxicilina", 5);
         EntityLot existing = lot("l1", "LOT-EXP", hoy.minusDays(10), 3, p1, null);
 
-        when(repositoryLot.findById("l1")).thenReturn(Optional.of(existing));
+        when(repositoryLot.lockById("l1")).thenReturn(Optional.of(existing));
         when(repositoryLot.existsByCodeAndIdLotNot("LOT-EXP", "l1")).thenReturn(false);
         when(repositoryLot.save(any(EntityLot.class))).thenAnswer(inv -> inv.getArgument(0));
         when(repositoryLot.findByProduct_IdProduct("p1")).thenReturn(List.of(existing));
@@ -149,7 +149,7 @@ class BusinessLotTest {
     @DisplayName("PL-04: rechaza fecha de calendario inválida (ej. 2026-02-30)")
     void rechazaFechaInvalida() {
         EntityLot existing = lot("l1", "LOT-1", BusinessUtils.todayLima().plusDays(10), 5, null, null);
-        when(repositoryLot.findById("l1")).thenReturn(Optional.of(existing));
+        when(repositoryLot.lockById("l1")).thenReturn(Optional.of(existing));
         when(repositoryLot.existsByCodeAndIdLotNot("LOT-1", "l1")).thenReturn(false);
 
         RequestLotUpdate req = new RequestLotUpdate();

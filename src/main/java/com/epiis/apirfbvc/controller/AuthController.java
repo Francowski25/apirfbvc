@@ -42,7 +42,7 @@ public class AuthController {
 		} catch (Exception e) {
 			ResponseLogin response = new ResponseLogin();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.internalServerError().body(response);
 		}
 	}
@@ -66,7 +66,7 @@ public class AuthController {
 		} catch (Exception e) {
 			ResponseRefreshToken response = new ResponseRefreshToken();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.internalServerError().body(response);
 		}
 	}

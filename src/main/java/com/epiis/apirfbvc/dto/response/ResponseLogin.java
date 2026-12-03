@@ -19,7 +19,6 @@ public class ResponseLogin extends ResponseGeneric {
     private String dni;
     private String image;
     private String email;
-    private String password;
     private String role;
     private String status;    
     private Date createdAt;

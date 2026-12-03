@@ -63,7 +63,6 @@ public class BusinessAuth {
         response.setDni(user.getDni());
         response.setEmail(user.getEmail());
         response.setRole(user.getRole());
-        response.setPassword(user.getPassword());
         response.setStatus(user.getStatus());
         response.setCreatedAt(user.getCreatedAt());
         response.setUpdatedAt(user.getUpdatedAt());

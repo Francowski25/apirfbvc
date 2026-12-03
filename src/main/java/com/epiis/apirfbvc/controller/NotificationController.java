@@ -36,7 +36,7 @@ public class NotificationController {
         } catch (Exception e) {
             ResponseNotificationSummary response = new ResponseNotificationSummary();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -54,7 +54,7 @@ public class NotificationController {
         } catch (Exception e) {
             ResponseNotificationGetAll response = new ResponseNotificationGetAll();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -71,7 +71,7 @@ public class NotificationController {
         } catch (Exception e) {
             ResponseNotificationAction response = new ResponseNotificationAction();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

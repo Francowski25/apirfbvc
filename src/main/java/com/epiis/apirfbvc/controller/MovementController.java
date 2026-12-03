@@ -2,6 +2,8 @@ package com.epiis.apirfbvc.controller;
 
 import jakarta.validation.Valid;
 
+import java.security.Principal;
+import com.epiis.apirfbvc.repository.RepositoryUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -27,9 +29,11 @@ import com.epiis.apirfbvc.dto.response.ResponseProductSearch;
 @RequestMapping(path = "movement")
 public class MovementController {
 	private final BusinessMovement businessMovement;
+	private final RepositoryUser repositoryUser;
 
-	public MovementController(BusinessMovement businessMovement) {
+	public MovementController(BusinessMovement businessMovement, RepositoryUser repositoryUser) {
 		this.businessMovement = businessMovement;
+		this.repositoryUser = repositoryUser;
 	}
 
 	@GetMapping(path = "getall")
@@ -40,7 +44,7 @@ public class MovementController {
 		} catch (Exception e) {
 			ResponseMovementGetAll response = new ResponseMovementGetAll();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -53,7 +57,7 @@ public class MovementController {
 		} catch (Exception e) {
 			ResponseMovementDetail response = new ResponseMovementDetail();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -66,7 +70,7 @@ public class MovementController {
 		} catch (Exception e) {
 			ResponseKardex response = new ResponseKardex();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -79,14 +83,14 @@ public class MovementController {
 		} catch (Exception e) {
 			ResponseProductSearch response = new ResponseProductSearch();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
 
 	@PostMapping(path = "create", consumes = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<ResponseMovementCreate> actionCreate(
-			@Valid @RequestBody RequestMovementCreate request, BindingResult bindingResult) {
+			@Valid @RequestBody RequestMovementCreate request, BindingResult bindingResult, Principal principal) {
 		try {
 			ResponseMovementCreate response;
 
@@ -97,13 +101,18 @@ public class MovementController {
 				return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
 			}
 
+			var actor = repositoryUser.findByEmail(principal.getName())
+					.filter(user -> "activo".equalsIgnoreCase(user.getStatus()));
+			if (actor.isEmpty()) {
+				return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+			}
+			request.setIdUser(actor.get().getIdUser());
 			response = businessMovement.create(request);
-
-			return ResponseEntity.status(HttpStatus.CREATED).body(response);
+			return ResponseEntity.status(response.httpStatus(HttpStatus.CREATED)).body(response);
 		} catch (Exception e) {
 			ResponseMovementCreate response = new ResponseMovementCreate();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("No se pudo guardar el movimiento.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}

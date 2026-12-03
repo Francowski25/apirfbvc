@@ -48,7 +48,7 @@ public class ProductController {
 		} catch (Exception e) {
 			ResponseProductInsert response = new ResponseProductInsert();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}

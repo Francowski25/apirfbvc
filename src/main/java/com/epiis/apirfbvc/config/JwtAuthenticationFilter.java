@@ -15,6 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import com.epiis.apirfbvc.repository.RepositoryUser;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -30,12 +31,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String ROLE_USER = "ROLE_USER";
 
     private final JwtService jwtService;
+    private final RepositoryUser repositoryUser;
     private final String authPathPrefix;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
+            RepositoryUser repositoryUser,
             @Value("${app.auth.path-prefix:/auth/}") String authPathPrefix) {
         this.jwtService = jwtService;
+        this.repositoryUser = repositoryUser;
         this.authPathPrefix = authPathPrefix;
     }
 
@@ -60,7 +64,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             final String tokenType = jwtService.extractType(jwt);
-            if ("refresh".equalsIgnoreCase(tokenType)) {
+            if (!"access".equals(tokenType)) {
                 filterChain.doFilter(request, response);
                 return;
             }
@@ -71,16 +75,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     && SecurityContextHolder.getContext().getAuthentication() == null
                     && jwtService.isTokenValid(jwt, email)) {
 
-                List<SimpleGrantedAuthority> authorities = buildAuthorities(jwtService.extractRole(jwt));
-
-                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(email, null,
-                        authorities);
-
-                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+                String id = jwtService.extractIdUser(jwt);
+                var user = id == null ? java.util.Optional.<com.epiis.apirfbvc.entity.EntityUser>empty()
+                        : repositoryUser.findById(id).filter(account -> email.equals(account.getEmail())
+                                && "activo".equalsIgnoreCase(account.getStatus()));
+                if (user.isPresent()) {
+                    List<SimpleGrantedAuthority> authorities = buildAuthorities(user.get().getRole());
+                    var authToken = new UsernamePasswordAuthenticationToken(email, null, authorities);
+                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                }
             }
         } catch (RuntimeException e) {
-            LOGGER.warn("Error validando token JWT: {}", e.getMessage());
+            LOGGER.debug("No se pudo autenticar el JWT ({})", e.getClass().getSimpleName());
             SecurityContextHolder.clearContext();
         }
 

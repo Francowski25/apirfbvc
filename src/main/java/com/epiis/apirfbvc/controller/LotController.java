@@ -39,7 +39,7 @@ public class LotController {
         } catch (Exception e) {
             ResponseLotGetAll response = new ResponseLotGetAll();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -51,7 +51,7 @@ public class LotController {
         } catch (Exception e) {
             ResponseLotGetAll response = new ResponseLotGetAll();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -76,7 +76,7 @@ public class LotController {
         } catch (Exception e) {
             ResponseLotUpdate response = new ResponseLotUpdate();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -93,7 +93,7 @@ public class LotController {
         } catch (Exception e) {
             ResponseLotGetAll response = new ResponseLotGetAll();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -106,7 +106,7 @@ public class LotController {
         } catch (Exception e) {
             ResponseLotAlertSummary response = new ResponseLotAlertSummary();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

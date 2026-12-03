@@ -89,7 +89,7 @@ public class BusinessLot {
             return response;
         }
 
-        Optional<EntityLot> optLot = repositoryLot.findById(request.getIdLot().trim());
+        Optional<EntityLot> optLot = repositoryLot.lockById(request.getIdLot().trim());
         if (optLot.isEmpty()) {
             response.error();
             response.listMessage.add("No se encontró el lote con el ID proporcionado.");

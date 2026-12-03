@@ -1,6 +1,12 @@
 package com.epiis.apirfbvc.controller;
 
+import java.security.Principal;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.epiis.apirfbvc.repository.RepositoryUser;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,32 +30,50 @@ import com.epiis.apirfbvc.dto.response.ResponseSaleWeek;
 @RequestMapping(path = "sale")
 public class SaleController {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(SaleController.class);
     private final BusinessSale businessSale;
+    private final RepositoryUser repositoryUser;
 
-    public SaleController(BusinessSale businessSale) {
+    public SaleController(BusinessSale businessSale, RepositoryUser repositoryUser) {
         this.businessSale = businessSale;
+        this.repositoryUser = repositoryUser;
     }
 
     @GetMapping(path = "getall")
-    public ResponseEntity<ResponseSaleGetAll> getAll() {
+    public ResponseEntity<ResponseSaleGetAll> getAll(Authentication authentication) {
         try {
-            return ResponseEntity.ok(businessSale.getAll());
+            boolean administrator = authentication.getAuthorities().stream()
+                    .anyMatch(authority -> "ROLE_ADMINISTRADOR".equals(authority.getAuthority()));
+            if (administrator) {
+                return ResponseEntity.ok(businessSale.getAll(null));
+            }
+            return repositoryUser.findByEmail(authentication.getName())
+                    .map(user -> ResponseEntity.ok(businessSale.getAll(user.getIdUser())))
+                    .orElseGet(() -> ResponseEntity.status(HttpStatus.FORBIDDEN).build());
         } catch (Exception e) {
             ResponseSaleGetAll response = new ResponseSaleGetAll();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
 
     @PostMapping(path = "save")
-    public ResponseEntity<ResponseSaleSave> save(@RequestBody RequestSaleSave request) {
+    public ResponseEntity<ResponseSaleSave> save(@RequestBody RequestSaleSave request, Principal principal) {
         try {
-            return ResponseEntity.status(HttpStatus.CREATED).body(businessSale.save(request));
+            var actor = repositoryUser.findByEmail(principal.getName())
+                    .filter(user -> "activo".equalsIgnoreCase(user.getStatus()));
+            if (actor.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+            request.setIdUser(actor.get().getIdUser());
+            ResponseSaleSave response = businessSale.save(request);
+            return ResponseEntity.status(response.httpStatus(HttpStatus.CREATED)).body(response);
         } catch (Exception e) {
+            LOGGER.error("Fallo al registrar una venta ({})", e.getClass().getSimpleName());
             ResponseSaleSave response = new ResponseSaleSave();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("No se pudo registrar la venta.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -61,7 +85,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleKpi response = new ResponseSaleKpi();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -73,7 +97,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleWeek response = new ResponseSaleWeek();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -85,7 +109,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleTopProducts response = new ResponseSaleTopProducts();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -97,7 +121,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleRecent response = new ResponseSaleRecent();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -111,7 +135,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleReport response = new ResponseSaleReport();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -125,7 +149,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleReport response = new ResponseSaleReport();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -139,7 +163,7 @@ public class SaleController {
         } catch (Exception e) {
             ResponseSaleReport response = new ResponseSaleReport();
             response.exception();
-            response.listMessage.add(e.getMessage());
+            response.listMessage.add("Ocurrió un error al procesar la solicitud.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

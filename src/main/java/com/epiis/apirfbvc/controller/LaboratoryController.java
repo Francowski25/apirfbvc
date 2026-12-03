@@ -49,7 +49,7 @@ public class LaboratoryController {
 		} catch (Exception e) {
 			ResponseLaboratoryInsert response = new ResponseLaboratoryInsert();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -62,7 +62,7 @@ public class LaboratoryController {
 		} catch (Exception e) {
 			ResponseLaboratoryGetAll response = new ResponseLaboratoryGetAll();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -84,7 +84,7 @@ public class LaboratoryController {
 		} catch (Exception e) {
 			ResponseLaboratoryDetail response = new ResponseLaboratoryDetail();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
@@ -98,7 +98,7 @@ public class LaboratoryController {
 		} catch (Exception e) {
 			ResponseLaboratoryStatus response = new ResponseLaboratoryStatus();
 			response.exception();
-			response.listMessage.add(e.getMessage());
+			response.listMessage.add("Ocurrió un error al procesar la solicitud.");
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
 		}
 	}
