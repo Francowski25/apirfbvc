@@ -105,6 +105,13 @@
 		    <artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
 
+        <!-- Pruebas unitarias: JUnit y Mockito -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
     <build>

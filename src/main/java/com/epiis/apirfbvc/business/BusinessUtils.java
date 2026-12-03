@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Date;
 
 import com.epiis.apirfbvc.entity.EntityLot;
@@ -33,10 +34,24 @@ public class BusinessUtils {
     public static final String SIN_PRODUCTO = "Sin producto";
     public static final String SIN_ID = "sin-";
 
+    public static final ZoneId LIMA_ZONE = ZoneId.of("America/Lima");
     public static final String DATE_PATTERN = "yyyy-MM-dd";
     public static final String LOT_DATE_PATTERN = "yyyyMMdd";
     public static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern(DATE_PATTERN);
+    public static final DateTimeFormatter STRICT_DATE_FORMATTER = DateTimeFormatter.ofPattern("uuuu-MM-dd")
+            .withResolverStyle(ResolverStyle.STRICT);
     public static final DateTimeFormatter LOT_DATE_FORMATTER = DateTimeFormatter.ofPattern(LOT_DATE_PATTERN);
+
+    public static LocalDate todayLima() {
+        return LocalDate.now(LIMA_ZONE);
+    }
+
+    public static LocalDate parseStrictLocalDate(String value) {
+        if (isBlank(value)) {
+            throw new IllegalArgumentException("La fecha es obligatoria.");
+        }
+        return LocalDate.parse(value.trim(), STRICT_DATE_FORMATTER);
+    }
 
     public static final String KEY_ID_MOVEMENT = "idMovement";
     public static final String KEY_MOVEMENT_DATE = "movementDate";

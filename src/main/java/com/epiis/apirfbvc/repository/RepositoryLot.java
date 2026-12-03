@@ -18,4 +18,6 @@ public interface RepositoryLot extends JpaRepository<EntityLot, String> {
     
     boolean existsByCode(String code);
 
+    boolean existsByCodeAndIdLotNot(String code, String idLot);
+
 }

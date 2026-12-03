@@ -1,8 +1,10 @@
 package com.epiis.apirfbvc.config;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,14 +59,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String jwt = authHeader.substring(BEARER_PREFIX.length());
 
         try {
+            final String tokenType = jwtService.extractType(jwt);
+            if ("refresh".equalsIgnoreCase(tokenType)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             final String email = jwtService.extractUsername(jwt);
 
             if (email != null
                     && SecurityContextHolder.getContext().getAuthentication() == null
                     && jwtService.isTokenValid(jwt, email)) {
 
-                List<SimpleGrantedAuthority> authorities = Collections
-                        .singletonList(new SimpleGrantedAuthority(ROLE_USER));
+                List<SimpleGrantedAuthority> authorities = buildAuthorities(jwtService.extractRole(jwt));
 
                 UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(email, null,
                         authorities);
@@ -78,5 +85,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private List<SimpleGrantedAuthority> buildAuthorities(String rawRole) {
+        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(new SimpleGrantedAuthority(ROLE_USER));
+
+        if (rawRole != null && !rawRole.trim().isEmpty()) {
+            String normalized = Normalizer.normalize(rawRole, Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}", "")
+                    .trim()
+                    .toUpperCase(Locale.ROOT);
+            if (!normalized.isEmpty()) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + normalized));
+            }
+        }
+        return authorities;
     }
 }
