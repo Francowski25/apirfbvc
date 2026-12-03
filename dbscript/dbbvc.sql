@@ -1,157 +1,234 @@
-create database dbbvc;
-use dbbvc;
+-- DBBVC - Base de datos PostgreSQL (ejecutar conectado a la BD dbbvc)
+/*
+Si existen, eliminar las tablas para insertar nuevamente
+*/
+DROP TABLE IF EXISTS tnotification CASCADE;
+DROP TABLE IF EXISTS tsaledetail CASCADE;
+DROP TABLE IF EXISTS tsale CASCADE;
+DROP TABLE IF EXISTS tcustomer CASCADE;
+DROP TABLE IF EXISTS tinventorymovementdetail CASCADE;
+DROP TABLE IF EXISTS tinventorymovement CASCADE;
+DROP TABLE IF EXISTS tinventory CASCADE;
+DROP TABLE IF EXISTS tlot CASCADE;
+DROP TABLE IF EXISTS tproduct CASCADE;
+DROP TABLE IF EXISTS tsupplier CASCADE;
+DROP TABLE IF EXISTS tlaboratory CASCADE;
+DROP TABLE IF EXISTS tcategory CASCADE;
+DROP TABLE IF EXISTS tuser CASCADE;
 
-create table tuser (
-  idUser char(36) primary key,
-  image varchar(150),
-  dni char(8) not null unique,
-  firstName varchar(70) not null,
-  surName varchar(70) not null,
-  email varchar(100) not null unique,
-  password varchar(200) not null,
-  cellPhone char(9) null,
-  role varchar(30) not null,/*Administrador, Vendedor, Quimico*/
-  status varchar(20) not null,/*Activo, Inactivo*/
-  createdAt datetime not null,
-  updatedAt datetime not null
+-- Usuarios
+CREATE TABLE tuser (
+    idUser VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    image VARCHAR(150),
+    dni CHAR(8) NOT NULL UNIQUE,
+    firstName VARCHAR(70) NOT NULL,
+    surName VARCHAR(70) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    password VARCHAR(200) NOT NULL,
+    cellPhone CHAR(9) NULL,
+    role VARCHAR(30) NOT NULL
+        CHECK (role IN ('administrador', 'vendedor', 'quimico')),
+    status VARCHAR(20) NOT NULL DEFAULT 'activo'
+        CHECK (status IN ('activo', 'inactivo')),
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-create table tcategory (
-  idCategory char(36) primary key,
-  image varchar(150),
-  name varchar(100) not null,
-  status varchar(20) not null,
-  createdAt datetime not null,
-  updatedAt datetime not null
+-- Categorías
+CREATE TABLE tcategory (
+    idCategory VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    image VARCHAR(150),
+    name VARCHAR(100) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'activo'
+        CHECK (status IN ('activo', 'inactivo')),
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-create table tlaboratory(
-  idLaboratory char(36) primary key,
-  image varchar(150) null,
-  name varchar(100) not null,
-  status varchar(20) not null,
-  createdAt datetime not null,
-  updatedAt datetime not null
+-- Laboratorios
+CREATE TABLE tlaboratory (
+    idLaboratory VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    image VARCHAR(150) NULL,
+    name VARCHAR(100) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'activo'
+        CHECK (status IN ('activo', 'inactivo')),
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-create table tsupplier (
-  idSupplier char(36) primary key,
-  name varchar(100) not null,
-  ruc varchar(20) unique,
-  phone varchar(20),
-  address varchar(150),
-  email varchar(100),
-  status varchar(100) not null,/*Activo, Inactivo*/
-  createdAt datetime not null,
-  updatedAt datetime not null
+-- Proveedores
+CREATE TABLE tsupplier (
+    idSupplier VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    name VARCHAR(100) NOT NULL,
+    ruc VARCHAR(20) UNIQUE,
+    phone VARCHAR(20),
+    address VARCHAR(150),
+    email VARCHAR(100),
+    status VARCHAR(100) NOT NULL DEFAULT 'activo'
+        CHECK (status IN ('activo', 'inactivo')),
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-create table tproduct (
-  idProduct char(36) primary key,
-  name varchar(50) not null,
-  description varchar(255),
-  barcode varchar(50) null,
-  image varchar(150) null,
-  priceSale decimal(10,2) not null,
-  requiresPrescription boolean not null default false,
-  stockMinimum int not null default 5,
-  status varchar(100) not null,/*Activo, Inactivo*/
-  idCategory char(36),
-  idLaboratory char(36),
-  createdAt datetime not null,
-  updatedAt datetime not null,
-  
-  foreign key(idLaboratory) references tlaboratory(idLaboratory),
-  foreign key (idCategory) references tcategory(idCategory)
+-- Productos
+CREATE TABLE tproduct (
+    idProduct VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    name VARCHAR(50) NOT NULL,
+    description VARCHAR(255),
+    barcode VARCHAR(50) NULL,
+    image VARCHAR(150) NULL,
+    priceSale DECIMAL(10,2) NOT NULL,
+    requiresPrescription BOOLEAN NOT NULL DEFAULT FALSE,
+    stockMinimum INT NOT NULL DEFAULT 5,
+    status VARCHAR(100) NOT NULL DEFAULT 'activo'
+        CHECK (status IN ('activo', 'inactivo')),
+    idCategory VARCHAR(36),
+    idLaboratory VARCHAR(36),
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_product_category
+        FOREIGN KEY (idCategory) REFERENCES tcategory(idCategory),
+    CONSTRAINT fk_product_laboratory
+        FOREIGN KEY (idLaboratory) REFERENCES tlaboratory(idLaboratory)
 );
 
-create table tlot (
-  idLot char(36) primary key,
-  code varchar(30) not null unique,
-  expirationDate date not null,
-  purchasePrice decimal(10,2) not null,
-  currentStock int not null default 0,
-  idProduct char(36),
-  idSupplier char(36),
-  createdAt datetime not null,
-  updatedAt datetime not null,
-  
-  foreign key (idProduct) references tproduct(idProduct),
-  foreign key (idSupplier) references tsupplier(idSupplier)
+-- Lotes
+CREATE TABLE tlot (
+    idLot VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    code VARCHAR(30) NOT NULL UNIQUE,
+    expirationDate DATE NOT NULL,
+    purchasePrice DECIMAL(10,2) NOT NULL,
+    currentStock INT NOT NULL DEFAULT 0,
+    idProduct VARCHAR(36),
+    idSupplier VARCHAR(36),
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_lot_product
+        FOREIGN KEY (idProduct) REFERENCES tproduct(idProduct),
+    CONSTRAINT fk_lot_supplier
+        FOREIGN KEY (idSupplier) REFERENCES tsupplier(idSupplier)
 );
 
-create table tinventory(
-  idProduct char(36) primary key,
-  stock int not null default 0 check(stock >= 0),
-  lastUpdated datetime not null,
-  
-  foreign key(idProduct)references tproduct(idProduct)
+-- Inventario
+CREATE TABLE tinventory (
+    idProduct VARCHAR(36) PRIMARY KEY,
+    stock INT NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    lastUpdated TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_inventory_product
+        FOREIGN KEY (idProduct) REFERENCES tproduct(idProduct)
 );
 
-create table tinventorymovement(
-  idMovement char(36) primary key,
-  type varchar(20) not null, /*Entrada, Salida, Ajuste_Positivo, Ajuste_Negativo*/
-  observation varchar(255),
-  movementDate datetime not null,
-  idUser char(36) not null,
-  
-  foreign key(idUser) references tuser(idUser)
+-- Movimientos de inventario
+CREATE TABLE tinventorymovement (
+    idMovement VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    type VARCHAR(20) NOT NULL
+        CHECK (type IN ('Entrada', 'Salida', 'Ajuste_Positivo', 'Ajuste_Negativo')),
+    observation VARCHAR(255),
+    movementDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    idUser VARCHAR(36) NOT NULL,
+    CONSTRAINT fk_movement_user
+        FOREIGN KEY (idUser) REFERENCES tuser(idUser)
 );
 
-create table tinventorymovementdetail(
-  idDetail char(36) primary key,
-  quantity int not null,
-  unitCost decimal(10,2),
-  idMovement char(36) not null,
-  idProduct char(36) not null,
-  idLot char(36),
-  
-  foreign key(idMovement) references tinventorymovement(idMovement),
-  foreign key(idProduct) references tproduct(idProduct),
-  foreign key(idLot) references tlot(idLot)
+CREATE TABLE tinventorymovementdetail (
+    idDetail VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    quantity INT NOT NULL,
+    unitCost DECIMAL(10,2),
+    idMovement VARCHAR(36) NOT NULL,
+    idProduct VARCHAR(36) NOT NULL,
+    idLot VARCHAR(36),
+    CONSTRAINT fk_movdetail_movement
+        FOREIGN KEY (idMovement) REFERENCES tinventorymovement(idMovement) ON DELETE CASCADE,
+    CONSTRAINT fk_movdetail_product
+        FOREIGN KEY (idProduct) REFERENCES tproduct(idProduct),
+    CONSTRAINT fk_movdetail_lot
+        FOREIGN KEY (idLot) REFERENCES tlot(idLot)
 );
 
-create table tcustomer (
-  idCustomer char(36) primary key,
-  documentType varchar(20) not null,    -- DNI, RUC, CE, etc.
-  documentNumber varchar(20) not null unique,
-  name varchar(120) not null,
-  createdAt datetime not null
+-- Clientes
+CREATE TABLE tcustomer (
+    idCustomer VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    documentType VARCHAR(20) NOT NULL,  -- DNI, RUC, CE, etc.
+    documentNumber VARCHAR(20) NOT NULL UNIQUE,
+    name VARCHAR(120) NOT NULL,
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-create table tsale(
-idSale char(36) primary key,
-saleNumber varchar(20) not null unique,
-saleDate datetime not null,
-subtotal decimal(10,2) not null,
-discount decimal(10,2) default 0,
-igv decimal(10,2) not null,
-total decimal(10,2) not null,
-paymentMethod varchar(30) not null,
-status varchar(20) not null, -- Completada, Anulada
-idUser char(36) null,
-idCustomer char(36) null,
-createdAt datetime not null,
-updatedAt datetime not null, 
-
-foreign key(idCustomer) references tcustomer(idCustomer),
-foreign key(idUser) references tuser(idUser)
+-- Ventas
+CREATE TABLE tsale (
+    idSale VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    saleNumber VARCHAR(20) NOT NULL UNIQUE,
+    saleDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    subtotal DECIMAL(10,2) NOT NULL,
+    discount DECIMAL(10,2) DEFAULT 0,
+    igv DECIMAL(10,2) NOT NULL,
+    total DECIMAL(10,2) NOT NULL,
+    paymentMethod VARCHAR(30) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Completada'
+        CHECK (status IN ('Completada', 'Anulada')),
+    idUser VARCHAR(36) NULL,
+    idCustomer VARCHAR(36) NULL,
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_sale_customer
+        FOREIGN KEY (idCustomer) REFERENCES tcustomer(idCustomer),
+    CONSTRAINT fk_sale_user
+        FOREIGN KEY (idUser) REFERENCES tuser(idUser)
 );
 
-create table tsaledetail(
-idSaleDetail char(36) primary key,
-quantity int not null,
-unitPrice decimal(10,2) not null,
-subtotal decimal(10,2) not null,
-idSale char(36) not null,
-idProduct char(36) not null,
-idLot char(36),
-
-foreign key(idSale) references tsale(idSale),
-foreign key(idProduct) references tproduct(idProduct),
-foreign key(idLot) references tlot(idLot)
+CREATE TABLE tsaledetail (
+    idSaleDetail VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    quantity INT NOT NULL,
+    unitPrice DECIMAL(10,2) NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL,
+    idSale VARCHAR(36) NOT NULL,
+    idProduct VARCHAR(36) NOT NULL,
+    idLot VARCHAR(36),
+    CONSTRAINT fk_saledetail_sale
+        FOREIGN KEY (idSale) REFERENCES tsale(idSale) ON DELETE CASCADE,
+    CONSTRAINT fk_saledetail_product
+        FOREIGN KEY (idProduct) REFERENCES tproduct(idProduct),
+    CONSTRAINT fk_saledetail_lot
+        FOREIGN KEY (idLot) REFERENCES tlot(idLot)
 );
 
+-- Notificaciones
+CREATE TABLE tnotification (
+    idNotification VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    type VARCHAR(30) NOT NULL,
+    severity VARCHAR(20) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    message VARCHAR(255) NOT NULL,
+    isRead BOOLEAN NOT NULL DEFAULT FALSE,
+    idLot VARCHAR(36) NULL,
+    idProduct VARCHAR(36) NULL,
+    referenceDate DATE NULL,
+    createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    readAt TIMESTAMP NULL,
+    CONSTRAINT fk_notification_lot
+        FOREIGN KEY (idLot) REFERENCES tlot(idLot),
+    CONSTRAINT fk_notification_product
+        FOREIGN KEY (idProduct) REFERENCES tproduct(idProduct)
+);
+
+-- Índices adicionales
+CREATE INDEX idx_product_category ON tproduct(idCategory);
+CREATE INDEX idx_product_laboratory ON tproduct(idLaboratory);
+CREATE INDEX idx_lot_product ON tlot(idProduct);
+CREATE INDEX idx_lot_supplier ON tlot(idSupplier);
+CREATE INDEX idx_movement_user ON tinventorymovement(idUser);
+CREATE INDEX idx_movdetail_movement ON tinventorymovementdetail(idMovement);
+CREATE INDEX idx_movdetail_product ON tinventorymovementdetail(idProduct);
+CREATE INDEX idx_sale_user ON tsale(idUser);
+CREATE INDEX idx_sale_customer ON tsale(idCustomer);
+CREATE INDEX idx_saledetail_sale ON tsaledetail(idSale);
+CREATE INDEX idx_saledetail_product ON tsaledetail(idProduct);
+CREATE INDEX idx_notification_lot ON tnotification(idLot);
+CREATE INDEX idx_notification_product ON tnotification(idProduct);
+
+-- ====================
+--		INSERT
+-- ====================
 -- 1. tuser
 INSERT INTO tuser VALUES
 ('70abf4a7-4dd2-4fd1-b634-65d1952aeb7a', 'avatar.png', '75576009', 'Franco', 'Taype Huamani', 'taypehuamanifranco@gmail.com', '$2a$12$HkHAQZZu4Qx.vUow.hK2tOU61GZLFc0pcZfKL6QJcwUqLJIrP8Zfa', '918355614', 'administrador', 'activo', NOW(), NOW()),
@@ -192,15 +269,15 @@ INSERT INTO tlaboratory VALUES
 -- 5. tproduct
 INSERT INTO tproduct VALUES
 ('57c10dc3-3e41-4bcc-906a-dbae1ca43e46', 'Paracetamol 500mg', 'Tabletas analgésicas y antipiréticas', '7501234567891', 'paracetamol.png', 0.50, false, 10, 'activo', '5ad2ab8f-c672-48d1-a579-31e0b6cd8cb7', 'b1c23d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e', '2026-06-09 08:15:00', '2026-06-09 08:15:00'),
-('89ae8ff2-6971-4196-b508-dcf5141820fd', 'Amoxicilina 500mg', 'Cápsulas antibióticas de amplio espectro', '7509876543211', null, 1.20, true, 8, 'activo', '12268e2d-a223-4754-9264-c5781a547d08', 'c2d34e5f-6a7b-8c9d-0e1f-2a3b4c5d6e7f', '2026-06-10 09:30:00', '2026-06-10 09:30:00'),
-('7bec925e-c6ff-4059-a18b-a8b88738e24d', 'Vitamina C 1000mg', 'Tabletas efervescentes de vitamina C', '7512345678901', null, 0.80, false, 15, 'inactivo', '91051daf-e3bc-43e3-a6c7-bde48ede5553', 'd34e5f6a-7b8c-9d0e-1f2a-3b4c5d6e7f8a', '2026-06-10 14:45:00', '2026-06-10 14:45:00'),
-('28fdef5c-734d-4b17-949e-991e09488c7a', 'Ibuprofeno 400mg', 'Tabletas antiinflamatorias y analgésicas', '7534567890121', null, 0.70, false, 10, 'activo', 'dc4bba06-75a7-4a25-b33e-f6c30c49b8f4', 'e45f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b', '2026-06-10 14:45:00', '2026-06-10 14:45:00'),
-('1069e606-393a-4b90-acad-f20565152890', 'Clotrimazol Crema', 'Crema antifúngica para uso tópico', '7598765432101', null, 8.50, false, 5, 'activo', '2cfba2df-86ac-43bf-8f08-1b25d439fc33', 'f56a7b8c-9d0e-1f2a-3b4c-5d6e7f8a9b0c', '2026-06-15 17:30:00', '2026-06-15 17:30:00'),
-('a1b2c3d4-e5f6-4789-9abc-def012345678', 'Loratadina 10mg', 'Tabletas antihistamínicas para alergias', '7601234567890', null, 0.90, false, 12, 'activo', '5ad2ab8f-c672-48d1-a579-31e0b6cd8cb7', 'b1c23d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e', '2026-06-12 09:00:00', '2026-06-12 09:00:00'),
-('b2c3d4e5-f6a7-4890-abcd-ef0123456789', 'Omeprazol 20mg', 'Cápsulas para el tratamiento de acidez estomacal', '7602345678901', null, 1.50, false, 20, 'activo', '12268e2d-a223-4754-9264-c5781a547d08', 'c2d34e5f-6a7b-8c9d-0e1f-2a3b4c5d6e7f', '2026-06-13 11:40:00', '2026-06-13 11:40:00'),
-('c3d4e5f6-a7b8-4901-bcde-f0123456789a', 'Diclofenaco 50mg', 'Tabletas antiinflamatorias para dolor muscular y articular', '7603456789012', null, 0.75, false, 10, 'activo', 'dc4bba06-75a7-4a25-b33e-f6c30c49b8f4', 'd34e5f6a-7b8c-9d0e-1f2a-3b4c5d6e7f8a', '2026-06-14 08:50:00', '2026-06-14 08:50:00'),
-('d4e5f6a7-b8c9-4012-cdef-0123456789ab', 'Salbutamol Inhalador', 'Inhalador broncodilatador para el alivio del asma', '7604567890123', null, 18.90, true, 5, 'activo', '91051daf-e3bc-43e3-a6c7-bde48ede5553', 'e45f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b', '2026-06-15 13:15:00', '2026-06-15 13:15:00'),
-('e5f6a7b8-c9d0-4123-def0-123456789abc', 'Metformina 850mg', 'Tabletas para el control de la diabetes tipo 2', '7605678901234', null, 0.65, false, 30, 'activo', '2cfba2df-86ac-43bf-8f08-1b25d439fc33', 'f56a7b8c-9d0e-1f2a-3b4c-5d6e7f8a9b0c', '2026-06-15 13:15:00', '2026-06-15 13:15:00');
+('89ae8ff2-6971-4196-b508-dcf5141820fd', 'Amoxicilina 500mg', 'Cápsulas antibióticas de amplio espectro', '7509876543211', NULL, 1.20, true, 8, 'activo', '12268e2d-a223-4754-9264-c5781a547d08', 'c2d34e5f-6a7b-8c9d-0e1f-2a3b4c5d6e7f', '2026-06-10 09:30:00', '2026-06-10 09:30:00'),
+('7bec925e-c6ff-4059-a18b-a8b88738e24d', 'Vitamina C 1000mg', 'Tabletas efervescentes de vitamina C', '7512345678901', NULL, 0.80, false, 15, 'inactivo', '91051daf-e3bc-43e3-a6c7-bde48ede5553', 'd34e5f6a-7b8c-9d0e-1f2a-3b4c5d6e7f8a', '2026-06-10 14:45:00', '2026-06-10 14:45:00'),
+('28fdef5c-734d-4b17-949e-991e09488c7a', 'Ibuprofeno 400mg', 'Tabletas antiinflamatorias y analgésicas', '7534567890121', NULL, 0.70, false, 10, 'activo', 'dc4bba06-75a7-4a25-b33e-f6c30c49b8f4', 'e45f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b', '2026-06-10 14:45:00', '2026-06-10 14:45:00'),
+('1069e606-393a-4b90-acad-f20565152890', 'Clotrimazol Crema', 'Crema antifúngica para uso tópico', '7598765432101', NULL, 8.50, false, 5, 'activo', '2cfba2df-86ac-43bf-8f08-1b25d439fc33', 'f56a7b8c-9d0e-1f2a-3b4c-5d6e7f8a9b0c', '2026-06-15 17:30:00', '2026-06-15 17:30:00'),
+('a1b2c3d4-e5f6-4789-9abc-def012345678', 'Loratadina 10mg', 'Tabletas antihistamínicas para alergias', '7601234567890', NULL, 0.90, false, 12, 'activo', '5ad2ab8f-c672-48d1-a579-31e0b6cd8cb7', 'b1c23d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e', '2026-06-12 09:00:00', '2026-06-12 09:00:00'),
+('b2c3d4e5-f6a7-4890-abcd-ef0123456789', 'Omeprazol 20mg', 'Cápsulas para el tratamiento de acidez estomacal', '7602345678901', NULL, 1.50, false, 20, 'activo', '12268e2d-a223-4754-9264-c5781a547d08', 'c2d34e5f-6a7b-8c9d-0e1f-2a3b4c5d6e7f', '2026-06-13 11:40:00', '2026-06-13 11:40:00'),
+('c3d4e5f6-a7b8-4901-bcde-f0123456789a', 'Diclofenaco 50mg', 'Tabletas antiinflamatorias para dolor muscular y articular', '7603456789012', NULL, 0.75, false, 10, 'activo', 'dc4bba06-75a7-4a25-b33e-f6c30c49b8f4', 'd34e5f6a-7b8c-9d0e-1f2a-3b4c5d6e7f8a', '2026-06-14 08:50:00', '2026-06-14 08:50:00'),
+('d4e5f6a7-b8c9-4012-cdef-0123456789ab', 'Salbutamol Inhalador', 'Inhalador broncodilatador para el alivio del asma', '7604567890123', NULL, 18.90, true, 5, 'activo', '91051daf-e3bc-43e3-a6c7-bde48ede5553', 'e45f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b', '2026-06-15 13:15:00', '2026-06-15 13:15:00'),
+('e5f6a7b8-c9d0-4123-def0-123456789abc', 'Metformina 850mg', 'Tabletas para el control de la diabetes tipo 2', '7605678901234', NULL, 0.65, false, 30, 'activo', '2cfba2df-86ac-43bf-8f08-1b25d439fc33', 'f56a7b8c-9d0e-1f2a-3b4c-5d6e7f8a9b0c', '2026-06-15 13:15:00', '2026-06-15 13:15:00');
 
 -- 6. tlot
 INSERT INTO tlot VALUES
@@ -279,9 +356,9 @@ INSERT INTO tsaledetail VALUES
 ('sd005555-5555-5555-5555-555555555555',5,5.30,26.50, 's0055555-5555-5555-5555-555555555555', '1069e606-393a-4b90-acad-f20565152890', 'bb963302-3c56-4b2c-acf8-27e4dc7aa8bc');
 
 -- Comprobación final
-select * from tproduct;
-select * from tuser;
-select * from tcategory;
-select * from tlaboratory;
-select * from tsupplier;
-select * from tsale;
+SELECT * FROM tproduct;
+SELECT * FROM tuser;
+SELECT * FROM tcategory;
+SELECT * FROM tlaboratory;
+SELECT * FROM tsupplier;
+SELECT * FROM tsale;
