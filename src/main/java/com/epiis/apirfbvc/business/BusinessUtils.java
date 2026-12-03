@@ -53,6 +53,10 @@ public class BusinessUtils {
         return LocalDate.parse(value.trim(), STRICT_DATE_FORMATTER);
     }
 
+    public static LocalDate toLimaLocalDate(Date date) {
+        return date.toInstant().atZone(LIMA_ZONE).toLocalDate();
+    }
+
     public static final String KEY_ID_MOVEMENT = "idMovement";
     public static final String KEY_MOVEMENT_DATE = "movementDate";
     public static final String KEY_TYPE = "type";

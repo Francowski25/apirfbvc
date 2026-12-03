@@ -33,7 +33,7 @@ class JwtAuthenticationFilterTest {
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, "/auth/");
         String token = jwtService.generateToken("u1", "admin@bvc.com", "administrador");
 
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/lot/getall");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/notification/login-summary");
         req.addHeader("Authorization", "Bearer " + token);
 
         filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
@@ -50,7 +50,7 @@ class JwtAuthenticationFilterTest {
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, "/auth/");
         String token = jwtService.generateToken("u2", "sinrol@bvc.com", null);
 
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/lot/getall");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/notification/login-summary");
         req.addHeader("Authorization", "Bearer " + token);
 
         filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
