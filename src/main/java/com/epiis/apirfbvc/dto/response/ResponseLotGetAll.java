@@ -11,6 +11,6 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class ResponseLotGetAll extends ResponseGeneric{
-    private List<Map<String, String>> listLots = new ArrayList<>();
+public class ResponseLotGetAll extends ResponseGeneric {
+    private List<Map<String, Object>> listLots = new ArrayList<>();
 }
