@@ -152,6 +152,22 @@ foreign key(idProduct) references tproduct(idProduct),
 foreign key(idLot) references tlot(idLot)
 );
 
+CREATE TABLE tnotification (
+  idNotification CHAR(36) PRIMARY KEY,
+  type VARCHAR(30) NOT NULL,
+  severity VARCHAR(20) NOT NULL,
+  title VARCHAR(120) NOT NULL,
+  message VARCHAR(255) NOT NULL,
+  isRead BOOLEAN NOT NULL DEFAULT FALSE,
+  idLot CHAR(36) NULL,
+  idProduct CHAR(36) NULL,
+  referenceDate DATE NULL,
+  createdAt DATETIME NOT NULL,
+  readAt DATETIME NULL,
+  FOREIGN KEY (idLot) REFERENCES tlot(idLot),
+  FOREIGN KEY (idProduct) REFERENCES tproduct(idProduct)
+);
+
 -- 1. tuser
 INSERT INTO tuser VALUES
 ('70abf4a7-4dd2-4fd1-b634-65d1952aeb7a', 'avatar.png', '75576009', 'Franco', 'Taype Huamani', 'taypehuamanifranco@gmail.com', '$2a$12$HkHAQZZu4Qx.vUow.hK2tOU61GZLFc0pcZfKL6QJcwUqLJIrP8Zfa', '918355614', 'administrador', 'activo', NOW(), NOW()),
