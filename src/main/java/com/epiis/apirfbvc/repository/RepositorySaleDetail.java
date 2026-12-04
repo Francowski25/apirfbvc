@@ -11,6 +11,7 @@ import com.epiis.apirfbvc.entity.EntitySaleDetail;
 @Repository
 public interface RepositorySaleDetail extends JpaRepository<EntitySaleDetail, String> {
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"product", "lot"})
     List<EntitySaleDetail> findBySale_IdSale(String idSale);
 
     List<EntitySaleDetail> findBySale_SaleDateGreaterThanEqual(Date startDate);

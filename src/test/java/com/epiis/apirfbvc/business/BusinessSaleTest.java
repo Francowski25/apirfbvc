@@ -47,7 +47,7 @@ class BusinessSaleTest {
         i.setIdProduct(idProduct);
         i.setIdLot(idLot);
         i.setQuantity(qty);
-        i.setUnitPrice(price);
+        i.setUnitPrice(java.math.BigDecimal.valueOf(price));
         return i;
     }
 
@@ -67,7 +67,7 @@ class BusinessSaleTest {
         for (var line : dosProductos()) {
             EntityProduct product = new EntityProduct();
             product.setIdProduct(line.getIdProduct());
-            product.setPriceSale(BigDecimal.valueOf(line.getUnitPrice()));
+            product.setPriceSale(line.getUnitPrice());
             product.setStatus("activo");
             EntityLot lot = new EntityLot();
             lot.setProduct(product);

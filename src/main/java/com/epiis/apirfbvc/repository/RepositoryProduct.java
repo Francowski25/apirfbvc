@@ -22,6 +22,15 @@ public interface RepositoryProduct extends JpaRepository<EntityProduct, String> 
     @Query("select p from EntityProduct p where p.idProduct in :ids order by p.idProduct")
     List<EntityProduct> lockByIds(@Param("ids") Collection<String> ids);
 
+    @Query("""
+        select p from EntityProduct p
+        where p.status = 'activo' and
+          (locate(lower(:term), lower(p.name)) > 0 or locate(:term, p.barcode) > 0 or p.idProduct = :term)
+        order by case when p.barcode = :term or p.idProduct = :term then 0 else 1 end,
+                 p.name, p.idProduct
+        """)
+    List<EntityProduct> search(@Param("term") String term, org.springframework.data.domain.Pageable page);
+
     boolean existsByName(String name);
 
 }

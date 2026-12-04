@@ -59,6 +59,51 @@ public class BusinessSale {
     private final com.epiis.apirfbvc.repository.RepositoryProduct repositoryProduct;
     private final com.epiis.apirfbvc.repository.RepositoryLot repositoryLot;
 
+    public record SalePage(List<Map<String, Object>> content, long totalElements, int page, int size, List<RepositorySale.PaymentSummary> summary) {}
+
+    @Transactional(readOnly = true)
+    public SalePage page(String ownerEmail, int page, int size, LocalDate from, LocalDate to, String method, String term, String status) {
+        var order = org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC,
+                "saleDate", "idSale");
+        var lima = java.time.ZoneId.of("America/Lima");
+        var result = repositorySale.findAll((org.springframework.data.jpa.domain.Specification<EntitySale>)
+                (root, query, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> filters = new ArrayList<>();
+            if (query.getResultType() == EntitySale.class) {
+                root.fetch("user", jakarta.persistence.criteria.JoinType.LEFT);
+                root.fetch("customer", jakarta.persistence.criteria.JoinType.LEFT);
+            }
+            if (ownerEmail != null) filters.add(cb.equal(root.get("user").get("email"), ownerEmail));
+            if (!term.isBlank()) {
+                var needle = term.strip().toLowerCase(Locale.ROOT);
+                var customer = root.join("customer", jakarta.persistence.criteria.JoinType.LEFT);
+                var user = root.join("user", jakarta.persistence.criteria.JoinType.LEFT);
+                filters.add(cb.or(cb.gt(cb.locate(cb.lower(root.get("saleNumber")), needle), 0),
+                        cb.gt(cb.locate(cb.lower(customer.get("name")), needle), 0),
+                        cb.gt(cb.locate(cb.lower(cb.concat(cb.concat(user.get("firstName"), " "), user.get("surName"))), needle), 0)));
+            }
+            if (!status.isBlank()) filters.add(cb.equal(root.get("status"), status));
+            if (!method.isBlank()) filters.add(cb.equal(root.get("paymentMethod"), method));
+            if (from != null) filters.add(cb.greaterThanOrEqualTo(root.get("saleDate"),
+                    Date.from(from.atStartOfDay(lima).toInstant())));
+            if (to != null) filters.add(cb.lessThan(root.get("saleDate"),
+                    Date.from(to.plusDays(1).atStartOfDay(lima).toInstant())));
+            return cb.and(filters.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        }, org.springframework.data.domain.PageRequest.of(page, size, order));
+        return new SalePage(result.map(sale -> buildSaleMap(sale, List.of())).getContent(),
+                result.getTotalElements(), page, size, repositorySale.summarize(ownerEmail,
+                        Date.from(LocalDate.now(lima).atStartOfDay(lima).toInstant()),
+                        Date.from(LocalDate.now(lima).plusDays(1).atStartOfDay(lima).toInstant())));
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Map<String, Object>> receipt(String id, String ownerEmail) {
+        var sale = ownerEmail == null ? repositorySale.findById(id)
+                : repositorySale.findByIdSaleAndUser_Email(id, ownerEmail);
+        return sale.map(value -> buildSaleMap(value, mapDetailsToMap(repositorySaleDetail.findBySale_IdSale(id))));
+    }
+
+    @Transactional(readOnly = true)
     public ResponseSaleGetAll getAll(String idUser) {
         ResponseSaleGetAll response = new ResponseSaleGetAll();
 
@@ -141,7 +186,7 @@ public class BusinessSale {
                 var product = repositoryProduct.findById(item.getIdProduct());
                 if (product.isEmpty() || !"activo".equalsIgnoreCase(product.get().getStatus())
                         || product.get().getPriceSale() == null
-                        || product.get().getPriceSale().compareTo(BigDecimal.valueOf(item.getUnitPrice())) != 0) {
+                        || product.get().getPriceSale().compareTo(item.getUnitPrice()) != 0) {
                     response.conflict("Un producto no está disponible o su precio cambió. Actualice la venta.");
                     return response;
                 }
@@ -153,11 +198,11 @@ public class BusinessSale {
                     response.conflict("El lote seleccionado está vencido o no corresponde al producto.");
                     return response;
                 }
-                item.setUnitPrice(product.get().getPriceSale().doubleValue());
+                item.setUnitPrice(product.get().getPriceSale());
             }
 
             BigDecimal subtotal = calculateSubtotal(request.getItems());
-            BigDecimal discount = BigDecimal.valueOf(request.getDiscount() != null ? request.getDiscount() : 0);
+            BigDecimal discount = request.getDiscount() != null ? request.getDiscount() : BigDecimal.ZERO;
             if (discount.signum() < 0 || discount.compareTo(subtotal) > 0) {
                 response.listMessage.add("El descuento debe estar entre cero y el subtotal.");
                 return response;
@@ -204,9 +249,9 @@ public class BusinessSale {
 
         if (!java.util.Set.of("Efectivo", "Tarjeta", "Yape", "Plin")
                 .contains(java.util.Objects.toString(request.getPaymentMethod(), ""))
-                || (request.getDiscount() != null && !Double.isFinite(request.getDiscount()))
+                || (request.getDiscount() != null && request.getDiscount().scale() > SCALE)
                 || request.getItems().stream().anyMatch(item -> item == null || item.getQuantity() <= 0
-                        || !Double.isFinite(item.getUnitPrice()) || item.getUnitPrice() <= 0
+                        || item.getUnitPrice() == null || item.getUnitPrice().signum() <= 0
                         || BusinessUtils.isBlank(item.getIdProduct()) || BusinessUtils.isBlank(item.getIdLot()))) {
             response.listMessage.add("Revise el medio de pago, los productos, las cantidades y los importes.");
             return response;
@@ -225,7 +270,7 @@ public class BusinessSale {
     private BigDecimal calculateSubtotal(List<RequestSaleSave.SaleItem> items) {
         BigDecimal subtotal = BigDecimal.ZERO;
         for (RequestSaleSave.SaleItem item : items) {
-            subtotal = subtotal.add(BigDecimal.valueOf(item.getUnitPrice())
+            subtotal = subtotal.add(item.getUnitPrice()
                     .multiply(BigDecimal.valueOf(item.getQuantity())));
         }
         return subtotal;
@@ -292,8 +337,8 @@ public class BusinessSale {
             EntitySaleDetail detail = new EntitySaleDetail();
             detail.setIdSaleDetail(UUID.randomUUID().toString());
             detail.setQuantity(item.getQuantity());
-            detail.setUnitPrice(BigDecimal.valueOf(item.getUnitPrice()));
-            detail.setSubtotal(BigDecimal.valueOf(item.getUnitPrice())
+            detail.setUnitPrice(item.getUnitPrice());
+            detail.setSubtotal(item.getUnitPrice()
                     .multiply(BigDecimal.valueOf(item.getQuantity()))
                     .setScale(SCALE, RoundingMode.HALF_UP));
             detail.setSale(sale);
@@ -339,8 +384,8 @@ public class BusinessSale {
         List<EntitySale> ventasAyer = repositorySale.findBySaleDateBetweenAndStatus(inicioAyer, finAyer,
                 STATUS_COMPLETADA);
 
-        double totalHoy = sumTotals(ventasHoy);
-        double totalAyer = sumTotals(ventasAyer);
+        BigDecimal totalHoy = sumTotals(ventasHoy);
+        BigDecimal totalAyer = sumTotals(ventasAyer);
 
         Map<String, Object> kpi = new HashMap<>();
         kpi.put(BusinessUtils.KEY_VENTAS_HOY, totalHoy);
@@ -352,8 +397,8 @@ public class BusinessSale {
         return response;
     }
 
-    private double sumTotals(List<EntitySale> sales) {
-        return sales.stream().mapToDouble(s -> s.getTotal().doubleValue()).sum();
+    private BigDecimal sumTotals(List<EntitySale> sales) {
+        return sales.stream().map(EntitySale::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public ResponseSaleWeek getSalesWeek() {
@@ -365,7 +410,7 @@ public class BusinessSale {
             Date fin = getStartOfDay(i - 1);
 
             List<EntitySale> ventasDia = repositorySale.findBySaleDateBetweenAndStatus(inicio, fin, STATUS_COMPLETADA);
-            double total = sumTotals(ventasDia);
+            BigDecimal total = sumTotals(ventasDia);
 
             LocalDate fecha = LocalDate.now().minusDays(i);
             String diaNombre = fecha.getDayOfWeek()
@@ -467,9 +512,9 @@ public class BusinessSale {
 
             List<EntitySale> ventas = filterSalesByDateRange(fechaFrom, fechaTo);
 
-            double totalMonto = sumTotals(ventas);
-            double totalDescuento = sumDiscounts(ventas);
-            double totalIgv = sumIgv(ventas);
+            BigDecimal totalMonto = sumTotals(ventas);
+            BigDecimal totalDescuento = sumDiscounts(ventas);
+            BigDecimal totalIgv = sumIgv(ventas);
 
             List<Map<String, Object>> detalle = ventas.stream().map(this::mapReportSale).toList();
 
@@ -495,13 +540,13 @@ public class BusinessSale {
                 .toList();
     }
 
-    private double sumDiscounts(List<EntitySale> sales) {
+    private BigDecimal sumDiscounts(List<EntitySale> sales) {
         return sales.stream()
-                .mapToDouble(s -> s.getDiscount() != null ? s.getDiscount().doubleValue() : 0).sum();
+                .map(EntitySale::getDiscount).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private double sumIgv(List<EntitySale> sales) {
-        return sales.stream().mapToDouble(s -> s.getIgv().doubleValue()).sum();
+    private BigDecimal sumIgv(List<EntitySale> sales) {
+        return sales.stream().map(EntitySale::getIgv).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private Map<String, Object> mapReportSale(EntitySale s) {
@@ -519,14 +564,14 @@ public class BusinessSale {
         return data;
     }
 
-    private Map<String, Object> buildReportSummary(int totalVentas, double totalMonto,
-            double totalDescuento, double totalIgv) {
+    private Map<String, Object> buildReportSummary(int totalVentas, BigDecimal totalMonto,
+            BigDecimal totalDescuento, BigDecimal totalIgv) {
         Map<String, Object> resumen = new HashMap<>();
         resumen.put(BusinessUtils.KEY_TOTAL_VENTAS, totalVentas);
         resumen.put(BusinessUtils.KEY_TOTAL_MONTO, totalMonto);
         resumen.put(BusinessUtils.KEY_TOTAL_DESCUENTO, totalDescuento);
         resumen.put(BusinessUtils.KEY_TOTAL_IGV, totalIgv);
-        resumen.put(BusinessUtils.KEY_TICKET_PROMEDIO, totalVentas == 0 ? 0 : totalMonto / totalVentas);
+        resumen.put(BusinessUtils.KEY_TICKET_PROMEDIO, totalVentas == 0 ? 0 : totalMonto.divide(BigDecimal.valueOf(totalVentas), SCALE, RoundingMode.HALF_UP));
         return resumen;
     }
 
@@ -549,11 +594,11 @@ public class BusinessSale {
 
                 Map<String, Object> u = porUsuario.get(idUser);
                 u.put(BusinessUtils.KEY_TOTAL_VENTAS, (int) u.get(BusinessUtils.KEY_TOTAL_VENTAS) + 1);
-                u.put(BusinessUtils.KEY_TOTAL_MONTO, (double) u.get(BusinessUtils.KEY_TOTAL_MONTO) + s.getTotal().doubleValue());
+                u.put(BusinessUtils.KEY_TOTAL_MONTO, ((BigDecimal) u.get(BusinessUtils.KEY_TOTAL_MONTO)).add(s.getTotal()));
             }
 
             List<Map<String, Object>> detalle = sortByTotalMontoDesc(new ArrayList<>(porUsuario.values()));
-            double totalMonto = sumTotalMontoFromList(detalle);
+            BigDecimal totalMonto = sumTotalMontoFromList(detalle);
 
             Map<String, Object> resumen = new HashMap<>();
             resumen.put(BusinessUtils.KEY_TOTAL_VENTAS, ventas.size());
@@ -576,17 +621,17 @@ public class BusinessSale {
         m.put(BusinessUtils.KEY_USER_NAME, userName);
         m.put(BusinessUtils.KEY_ROLE, role);
         m.put(BusinessUtils.KEY_TOTAL_VENTAS, 0);
-        m.put(BusinessUtils.KEY_TOTAL_MONTO, 0.0);
+        m.put(BusinessUtils.KEY_TOTAL_MONTO, BigDecimal.ZERO);
         return m;
     }
 
     private List<Map<String, Object>> sortByTotalMontoDesc(List<Map<String, Object>> list) {
-        list.sort((a, b) -> Double.compare((double) b.get(BusinessUtils.KEY_TOTAL_MONTO), (double) a.get(BusinessUtils.KEY_TOTAL_MONTO)));
+        list.sort((a, b) -> ((BigDecimal) b.get(BusinessUtils.KEY_TOTAL_MONTO)).compareTo((BigDecimal) a.get(BusinessUtils.KEY_TOTAL_MONTO)));
         return list;
     }
 
-    private double sumTotalMontoFromList(List<Map<String, Object>> list) {
-        return list.stream().mapToDouble(d -> (double) d.get(BusinessUtils.KEY_TOTAL_MONTO)).sum();
+    private BigDecimal sumTotalMontoFromList(List<Map<String, Object>> list) {
+        return list.stream().map(d -> (BigDecimal) d.get(BusinessUtils.KEY_TOTAL_MONTO)).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public ResponseSaleReport getReportByProduct(String from, String to) {
@@ -609,14 +654,14 @@ public class BusinessSale {
 
                     Map<String, Object> p = porProducto.get(idProduct);
                     p.put(BusinessUtils.KEY_TOTAL_QTY, (int) p.get(BusinessUtils.KEY_TOTAL_QTY) + d.getQuantity());
-                    p.put(BusinessUtils.KEY_TOTAL_MONTO, (double) p.get(BusinessUtils.KEY_TOTAL_MONTO) + d.getSubtotal().doubleValue());
+                    p.put(BusinessUtils.KEY_TOTAL_MONTO, ((BigDecimal) p.get(BusinessUtils.KEY_TOTAL_MONTO)).add(d.getSubtotal()));
                     p.put(BusinessUtils.KEY_VECES_VENDIDO, (int) p.get(BusinessUtils.KEY_VECES_VENDIDO) + 1);
                 }
             }
 
             List<Map<String, Object>> detalle = sortByTotalQtyDesc(new ArrayList<>(porProducto.values()));
             int totalUnidades = sumTotalQty(detalle);
-            double totalMonto = sumTotalMontoFromList(detalle);
+            BigDecimal totalMonto = sumTotalMontoFromList(detalle);
 
             Map<String, Object> resumen = new HashMap<>();
             resumen.put(BusinessUtils.KEY_TOTAL_PRODUCTOS, detalle.size());
@@ -638,7 +683,7 @@ public class BusinessSale {
         m.put(BusinessUtils.KEY_ID_PRODUCT, idProduct);
         m.put(BusinessUtils.KEY_PRODUCT_NAME, productName);
         m.put(BusinessUtils.KEY_TOTAL_QTY, 0);
-        m.put(BusinessUtils.KEY_TOTAL_MONTO, 0.0);
+        m.put(BusinessUtils.KEY_TOTAL_MONTO, BigDecimal.ZERO);
         m.put(BusinessUtils.KEY_VECES_VENDIDO, 0);
         return m;
     }

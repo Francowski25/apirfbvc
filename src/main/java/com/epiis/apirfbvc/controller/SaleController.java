@@ -39,12 +39,32 @@ public class SaleController {
         this.repositoryUser = repositoryUser;
     }
 
+    private static boolean isAdministrator(Authentication auth) {
+        return auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
+    }
+
+    @GetMapping("page")
+    public ResponseEntity<BusinessSale.SalePage> page(Authentication auth,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) java.time.LocalDate from, @RequestParam(required = false) java.time.LocalDate to,
+            @RequestParam(defaultValue = "") String paymentMethod, @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "") String status) {
+        if (q.length() > 120 || page < 0 || size < 1 || size > 100 || (from != null && to != null && from.isAfter(to))) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(businessSale.page(isAdministrator(auth) ? null : auth.getName(),
+                page, size, from, to, paymentMethod, q, status));
+    }
+
+    @GetMapping("{id}/receipt")
+    public ResponseEntity<java.util.Map<String, Object>> receipt(@PathVariable String id, Authentication auth) {
+        return ResponseEntity.of(businessSale.receipt(id, isAdministrator(auth) ? null : auth.getName()));
+    }
+
     @GetMapping(path = "getall")
     public ResponseEntity<ResponseSaleGetAll> getAll(Authentication authentication) {
         try {
-            boolean administrator = authentication.getAuthorities().stream()
-                    .anyMatch(authority -> "ROLE_ADMINISTRADOR".equals(authority.getAuthority()));
-            if (administrator) {
+            if (isAdministrator(authentication)) {
                 return ResponseEntity.ok(businessSale.getAll(null));
             }
             return repositoryUser.findByEmail(authentication.getName())
@@ -59,7 +79,7 @@ public class SaleController {
     }
 
     @PostMapping(path = "save")
-    public ResponseEntity<ResponseSaleSave> save(@RequestBody RequestSaleSave request, Principal principal) {
+    public ResponseEntity<ResponseSaleSave> save(@jakarta.validation.Valid @RequestBody RequestSaleSave request, Principal principal) {
         try {
             var actor = repositoryUser.findByEmail(principal.getName())
                     .filter(user -> "activo".equalsIgnoreCase(user.getStatus()));

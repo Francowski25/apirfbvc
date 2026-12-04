@@ -24,6 +24,15 @@ import com.epiis.apirfbvc.repository.RepositoryProduct;
 @Service
 public class BusinessProduct {
 
+    public record SearchResult(String idProduct, String name, String barcode, String priceSale) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<SearchResult> search(String term, int limit) {
+        return repositoryProduct.search(term.strip(), org.springframework.data.domain.PageRequest.of(0, limit))
+                .stream().map(p -> new SearchResult(p.getIdProduct(), p.getName(), p.getBarcode(),
+                        p.getPriceSale().toPlainString())).toList();
+    }
+
     private final RepositoryProduct repositoryProduct;
     private final RepositoryLot repositoryLot;
 

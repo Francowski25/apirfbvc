@@ -27,6 +27,14 @@ public class ProductController {
 		this.businessProduct = businessProduct;
 	}
 
+    @GetMapping("search")
+    public ResponseEntity<java.util.List<BusinessProduct.SearchResult>> search(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String q,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "8") int limit) {
+        if (q.length() > 120 || limit < 1 || limit > 50) return ResponseEntity.badRequest().build();
+        return ResponseEntity.ok(businessProduct.search(q, limit));
+    }
+
 	@PostMapping(path = "insert", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<ResponseProductInsert> actionInsert(@Valid @ModelAttribute RequestProductInsert request,
 			BindingResult bindingResult) {
